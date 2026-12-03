@@ -1,34 +1,45 @@
-
 pipeline {
     agent any
 
-    tools {
-        jdk 'JDK21'
-        maven 'Maven'
+    environment {
+        DOCKERHUB_USER = 'sarrabouhafa'
+        IMAGE_NAME     = 'studentmang-app'
     }
 
     stages {
         stage('Checkout') {
             steps {
-                checkout scm
+                git branch: 'main', url: 'https://github.com/sarrabouhafa/DevOps-AppGestionDesProjets.git'
             }
         }
 
-        stage('Build Backend') {
+        stage('Build Maven') {
             steps {
                 dir('backend') {
-                    sh 'mvn clean package -DskipTests'
+                    sh 'chmod +x mvnw && ./mvnw clean package -DskipTests'
                 }
             }
         }
 
-        stage('Verify JAR') {
+        stage('Création de l\'image Docker') {
             steps {
-                sh '''
-                    echo "Verification du JAR :"
-                    find backend/target -maxdepth 1 -type f -name "*.jar"
-                    test -n "$(find backend/target -maxdepth 1 -type f -name "*.jar")"
-                '''
+                dir('backend') {
+                    sh "docker build -t ${DOCKERHUB_USER}/${IMAGE_NAME}:latest ."
+                }
+            }
+        }
+
+        stage('Push de l\'image sur Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DH_USER',
+                    passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        docker push ${DOCKERHUB_USER}/${IMAGE_NAME}:latest
+                    '''
+                }
             }
         }
     }
@@ -36,11 +47,13 @@ pipeline {
     post {
         success {
             echo 'BUILD SUCCESS'
-            archiveArtifacts artifacts: 'backend/target/*.jar',
-                             fingerprint: true
+            archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
         }
         failure {
             echo 'BUILD FAILED'
+        }
+        always {
+            sh 'docker logout || true'
         }
     }
 }
