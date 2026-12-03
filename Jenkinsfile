@@ -20,6 +20,15 @@ pipeline {
                 }
             }
         }
+            stage('Analyse SonarQube') {
+            steps {
+                withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+                    dir('backend') {
+                        sh './mvnw sonar:sonar -Dsonar.projectKey=studentmang -Dsonar.host.url=http://localhost:9000 -Dsonar.token=$SONAR_TOKEN'
+                    }
+                }
+            }
+        }
 
         stage('Création de l\'image Docker') {
             steps {
